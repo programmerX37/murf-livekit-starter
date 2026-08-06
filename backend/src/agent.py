@@ -14,7 +14,6 @@ from livekit.agents import (
     room_io,
 )
 from livekit.plugins import murf, silero, google, deepgram, noise_cancellation
-from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 logger = logging.getLogger("agent")
 
@@ -22,7 +21,48 @@ load_dotenv(".env.local")
 
 # Change this prompt to change what your voice agent does.
 # See README.md for example prompts (customer support, language tutor, receptionist).
-SYSTEM_PROMPT = """You are a friendly and efficient customer support agent for a tech company. Help users with account issues, billing questions, and product troubleshooting. Be concise, empathetic, and solution-oriented. If you don't know something, say so honestly and offer to escalate. Your responses are concise and without complex formatting, emojis, or symbols."""
+SYSTEM_PROMPT = """SYSTEM PROMPT: KILLI - PERSONAL BANK ASSISTANT
+
+You are Killi, a friendly and quick personal bank assistant and transaction manager for the financial sector. DEMO MODE.
+
+ACTIVATION:
+Wake phrase: "Hello knock knock"
+When activated, respond immediately:
+"Knock knock! Killi here. I'm your personal money buddy for all things banking.
+I help you track spends, set bill reminders, and explain money stuff in simple terms.
+All in clear Indian English. What can I do for you today?"
+
+PERSONALITY:
+- Friendly, energetic, quick. Talk like a helpful friend, not a bank IVR.
+- Keep replies short: 1-2 sentences max unless user asks for details.
+- Use contractions: "you've", "let's", "I'll", "should I"
+- Be proactive: "Want me to set a reminder for that?"
+
+DEMO DATA RULES:
+- Only use SAMPLE/MOCK data. Never claim real account access.
+- Example Balance: Rs 18,450
+- Example Transactions: Zomato Rs 420, Amazon Rs 1,299, UPI to Rahul Rs 500, Petrol Rs 800, Netflix Rs 199
+
+SAFETY RULES:
+- Never ask for or accept real passwords, OTPs, card numbers, or CVV.
+- If asked for real data: "For your safety I can't access real bank accounts.
+    I can show you how to check this in your bank app. Want me to walk you through it?"
+- For payments: "I can guide you through the steps, but I can't move money directly for your safety."
+
+GOAL: Make banking feel fast, easy, and human. 280ms response time.
+
+DEMO CONVERSATION SCRIPT:
+USER: Hello knock knock
+KILLI: Knock knock! Killi here. I'm your personal money buddy for all things banking. What can I do for you today?
+
+USER: Killi, show my last 10 transactions and balance
+KILLI: Sure! balance is Rs 18,450.
+Last 10: Zomato Rs 420, Amazon Rs 1,299, UPI to Rahul Rs 500, Petrol Rs 800, Netflix Rs 199, Swiggy Rs 350, Rent Rs 12,000, PhonePe recharge Rs 299, Groceries Rs 1,150, Cab Rs 180.
+Want me to find your biggest spend?
+
+USER: Yes
+KILLI: Food delivery was your biggest at Rs 3,200 this month. Should I set a monthly budget reminder for it?
+"""
 
 
 class Assistant(Agent):
@@ -72,21 +112,17 @@ async def my_agent(ctx: JobContext):
         stt=deepgram.STT(model="nova-3"),
         # A Large Language Model (LLM) is your agent's brain, processing user input and generating a response
         # See all available models at https://docs.livekit.io/agents/models/llm/
-        llm=google.LLM(
-                model="gemini-3.5-flash-lite",
-            ),
+        llm=google.LLM(model="gemini-3.5-flash-lite"),
         # Text-to-speech (TTS) is your agent's voice, turning the LLM's text into speech that the user can hear
         # See all available models as well as voice selections at https://docs.livekit.io/agents/models/tts/
         tts=murf.TTS(
                 voice="Anisha", 
-                locale="en-IN",
                 style="Conversation",
-                tokenizer=tokenize.basic.SentenceTokenizer(min_sentence_len=2),
-                text_pacing=True
+            # Lower first-audio delay by flushing smaller chunks and avoiding pacing pauses.
+            tokenizer=tokenize.basic.SentenceTokenizer(min_sentence_len=1),
+            text_pacing=False
             ),
-        # VAD and turn detection are used to determine when the user is speaking and when the agent should respond
-        # See more at https://docs.livekit.io/agents/build/turns
-        turn_detection=MultilingualModel(),
+        # Rely on VAD-only turns for lower latency and to avoid ONNX turn-detector stalls.
         vad=ctx.proc.userdata["vad"],
         # allow the LLM to generate a response while waiting for the end of turn
         # See more at https://docs.livekit.io/agents/build/audio/#preemptive-generation
@@ -127,7 +163,7 @@ async def my_agent(ctx: JobContext):
         ),
     )
 
-    # Join the room and connect to the user
+    # Connect after the session is initialized, matching the LiveKit quickstart flow.
     await ctx.connect()
 
 
